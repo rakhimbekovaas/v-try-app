@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'body_setup_screen.dart';
+import '../helpers/favorites_manager.dart';
+import '../helpers/history_manager.dart';
+import 'favorites_screen.dart';
+import 'body_parameters_screen.dart';
+import 'history_screen.dart';
+import 'support_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -10,21 +14,22 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final user = FirebaseAuth.instance.currentUser;
+  // Заменяем FirebaseAuth на заглушку или локальные данные
+  final String userName = "Пользователь";
+  final String userEmail = "example@mail.com";
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xfffaf5ff),
-      bottomNavigationBar: _bottomNavBar(),
       body: SingleChildScrollView(
         child: Column(
           children: [
-            _buildHeader(),
+            _buildHeader(context),
             const SizedBox(height: 24),
-            _buildStatistics(), // Добавил блок статистики для красоты
+            _buildStatsSection(),
             const SizedBox(height: 24),
-            _buildMenu(),
+            _buildMenu(context),
             const SizedBox(height: 40),
           ],
         ),
@@ -32,8 +37,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // Верхняя часть с градиентом
-  Widget _buildHeader() {
+  Widget _buildHeader(BuildContext context) {
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(
@@ -44,86 +48,66 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(40)),
       ),
-      padding: const EdgeInsets.fromLTRB(24, 60, 24, 40),
+      padding: const EdgeInsets.fromLTRB(24, 50, 24, 40),
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Мой Профиль',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              // Кнопка настроек - ТУТ УБРАЛИ const
-              IconButton(
-                icon: const Icon(
-                  Icons.settings_outlined,
-                  color: Colors.white,
-                  size: 28,
-                ),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => BodySetupScreen()),
-                  );
-                },
-              ),
-            ],
+          const Text(
+            'Мой Профиль',
+            style: TextStyle(
+                color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 30),
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: const BoxDecoration(
-              color: Colors.white24,
-              shape: BoxShape.circle,
-            ),
-            child: CircleAvatar(
-              radius: 55,
-              backgroundColor: Colors.white,
-              child: Icon(
-                Icons.person_rounded,
-                size: 60,
-                color: const Color(0xff8B5CF6).withValues(alpha: 0.8),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            user?.email?.split('@')[0] ?? 'User',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          Text(
-            user?.email ?? '',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.7),
-              fontSize: 14,
-            ),
-          ),
+          _buildAvatar(),
         ],
       ),
     );
   }
 
-  // Маленькие карточки со статистикой (визуальный эффект)
-  Widget _buildStatistics() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        children: [
-          _statCard("12", "Примерок"),
-          const SizedBox(width: 12),
-          _statCard("5", "Избранное"),
-          const SizedBox(width: 12),
-          _statCard("🔥", "Стиль"),
-        ],
+  Widget _buildAvatar() {
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: const BoxDecoration(
+              color: Colors.white24, shape: BoxShape.circle),
+          child: CircleAvatar(
+            radius: 55,
+            backgroundColor: Colors.white,
+            child: Icon(
+              Icons.person_rounded,
+              size: 60,
+              color: const Color(0xff8B5CF6).withValues(alpha: 0.8),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          userName,
+          style: const TextStyle(
+              color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+        ),
+        Text(
+          userEmail,
+          style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.7), fontSize: 14),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStatsSection() {
+    return AnimatedBuilder(
+      animation: Listenable.merge(
+          [FavoritesManager.notifier, HistoryManager.notifier]),
+      builder: (context, _) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Row(
+          children: [
+            _statCard(HistoryManager.items.length.toString(), "Примерок"),
+            const SizedBox(width: 12),
+            _statCard(FavoritesManager.items.length.toString(), "Избранное"),
+          ],
+        ),
       ),
     );
   }
@@ -135,11 +119,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 10,
-            ),
+          boxShadow: const [
+            BoxShadow(color: Colors.black12, blurRadius: 10),
           ],
         ),
         child: Column(
@@ -147,10 +128,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Text(
               value,
               style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xff8B5CF6),
-              ),
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xff8B5CF6)),
             ),
             Text(
               label,
@@ -162,47 +142,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // Основное меню
-  Widget _buildMenu() {
+  Widget _buildMenu(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(28),
-          boxShadow: [
+          boxShadow: const [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
-            ),
+                color: Colors.black12, blurRadius: 20, offset: Offset(0, 10)),
           ],
         ),
         child: Column(
           children: [
             _menuItem(Icons.favorite_rounded, "Избранные товары", () {
-              Navigator.pushNamed(context, '/favorites');
+              Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (context) => const FavoritesScreen()));
             }),
             _divider(),
-            // Пункт "Параметры тела" - ТУТ ТОЖЕ УБРАЛИ const
-            _menuItem(
-              Icons.accessibility_new_rounded,
-              "Мои параметры тела",
-              () {
-                Navigator.push(
+            _menuItem(Icons.accessibility_new_rounded, "Мои параметры тела",
+                () {
+              Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => BodySetupScreen()),
-                );
-              },
-            ),
+                  MaterialPageRoute(
+                      builder: (context) => const BodyParametersScreen()));
+            }),
             _divider(),
-            _menuItem(Icons.history_rounded, "История заказов", () {}),
+            _menuItem(Icons.history_rounded, "История примерок", () {
+              Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (context) => const HistoryScreen()));
+            }),
             _divider(),
-            _menuItem(Icons.help_outline_rounded, "Поддержка", () {}),
+            _menuItem(Icons.help_outline_rounded, "Поддержка", () {
+              Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (context) => const SupportScreen()));
+            }),
             _divider(),
-            _menuItem(Icons.logout_rounded, "Выйти из аккаунта", () async {
-              await FirebaseAuth.instance.signOut();
-              if (mounted) Navigator.pushReplacementNamed(context, '/login');
+            _menuItem(Icons.logout_rounded, "Выйти из аккаунта", () {
+              // Просто возвращаемся на экран входа без Firebase signOut
+              Navigator.pushReplacementNamed(context, '/login');
             }, isDestructive: true),
           ],
         ),
@@ -210,12 +195,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _menuItem(
-    IconData icon,
-    String title,
-    VoidCallback onTap, {
-    bool isDestructive = false,
-  }) {
+  Widget _menuItem(IconData icon, String title, VoidCallback onTap,
+      {bool isDestructive = false}) {
     return ListTile(
       onTap: onTap,
       leading: Container(
@@ -238,47 +219,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           color: isDestructive ? Colors.redAccent : Colors.black87,
         ),
       ),
-      trailing: const Icon(
-        Icons.arrow_forward_ios,
-        size: 14,
-        color: Colors.black26,
-      ),
+      trailing:
+          const Icon(Icons.arrow_forward_ios, size: 14, color: Colors.black26),
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
     );
   }
 
-  Widget _divider() =>
-      Divider(height: 1, indent: 70, endIndent: 20, color: Colors.grey[100]);
-
-  Widget _bottomNavBar() {
-    return BottomNavigationBar(
-      currentIndex: 2,
-      selectedItemColor: const Color(0xff8B5CF6),
-      unselectedItemColor: Colors.grey[400],
-      showSelectedLabels: true,
-      showUnselectedLabels: false,
-      type: BottomNavigationBarType.fixed,
-      onTap: (index) {
-        if (index == 0) Navigator.pushReplacementNamed(context, '/home');
-        if (index == 1) Navigator.pushReplacementNamed(context, '/catalog');
-      },
-      items: const [
-        BottomNavigationBarItem(
-          icon: Icon(Icons.home_outlined),
-          activeIcon: Icon(Icons.home),
-          label: 'Домой',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.shopping_bag_outlined),
-          activeIcon: Icon(Icons.shopping_bag),
-          label: 'Каталог',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.person_outline),
-          activeIcon: Icon(Icons.person),
-          label: 'Профиль',
-        ),
-      ],
-    );
-  }
+  Widget _divider() => const Divider(
+      height: 1, indent: 70, endIndent: 20, color: Color(0xfff5f5f5));
 }

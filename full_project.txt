@@ -1,0 +1,2000 @@
+--- FILE: lib/screens/favorites_screen.dart ---
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+class FavoriteScreen extends StatelessWidget {
+  FavoriteScreen({super.key}); // Имя класса без S
+
+  final user = FirebaseAuth.instance.currentUser;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xfffaf5ff),
+      appBar: AppBar(
+        title: const Text(
+          'Избранное',
+          style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
+      ),
+      body: user == null
+          ? const Center(child: Text('Войдите в аккаунт'))
+          : StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance
+                  .collection('users')
+                  .doc(user!.uid)
+                  .collection('favorites')
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                  return const Center(child: Text('В избранном пока пусто ❤️'));
+                }
+                final favItems = snapshot.data!.docs;
+                return ListView.builder(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: favItems.length,
+                  itemBuilder: (context, index) {
+                    var data = favItems[index].data() as Map<String, dynamic>;
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 15),
+                      child: ListTile(
+                        leading: Image.asset(data['image'], width: 50),
+                        title: Text(data['name']),
+                        subtitle: Text(data['price']),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete, color: Colors.red),
+                          onPressed: () => favItems[index].reference.delete(),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+    );
+  }
+}
+-e \n
+--- FILE: lib/screens/profile_screen.dart ---
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
+    return Scaffold(
+      backgroundColor: const Color(0xfffaf5ff),
+      appBar: AppBar(
+        title: const Text('Профиль', style: TextStyle(color: Colors.black)),
+        backgroundColor: Colors.white,
+        elevation: 0,
+      ),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.person_pin, size: 100, color: Color(0xff8B5CF6)),
+            const SizedBox(height: 10),
+            Text(user?.email ?? 'Email не найден'),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: () => FirebaseAuth.instance.signOut(),
+              child: const Text('Выйти'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+-e \n
+--- FILE: lib/screens/registration_screen.dart ---
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_database/firebase_database.dart';
+import 'dart:developer' as dev;
+
+class RegistrationScreen extends StatefulWidget {
+  const RegistrationScreen({super.key});
+
+  @override
+  State<RegistrationScreen> createState() => _RegistrationScreenState();
+}
+
+class _RegistrationScreenState extends State<RegistrationScreen> {
+  bool showPassword = false;
+  bool isLoading = false;
+
+  final TextEditingController nameController = TextEditingController();
+  final TextEditingController emailController = TextEditingController();
+  final TextEditingController passwordController = TextEditingController();
+
+  // ФУНКЦИЯ РЕГИСТРАЦИИ
+  Future<void> _signUp() async {
+    FocusScope.of(context).unfocus();
+
+    if (nameController.text.isEmpty ||
+        emailController.text.isEmpty ||
+        passwordController.text.isEmpty) {
+      _showError("Заполните все поля");
+      return;
+    }
+
+    setState(() => isLoading = true);
+
+    try {
+      // 1. Создание пользователя в Auth
+      UserCredential userCredential = await FirebaseAuth.instance
+          .createUserWithEmailAndPassword(
+            email: emailController.text.trim(),
+            password: passwordController.text.trim(),
+          );
+
+      // 2. Сохранение в Realtime Database (твоя база в Сингапуре)
+      DatabaseReference ref = FirebaseDatabase.instance.ref(
+        "users/${userCredential.user!.uid}",
+      );
+
+      await ref.set({
+        "uid": userCredential.user!.uid,
+        "name": nameController.text.trim(),
+        "email": emailController.text.trim(),
+        "createdAt": ServerValue.timestamp,
+      });
+
+      if (mounted) {
+        dev.log('Регистрация успешна!', name: 'auth');
+        Navigator.pushReplacementNamed(context, '/home');
+      }
+    } on FirebaseAuthException catch (e) {
+      String message = "Ошибка регистрации";
+      if (e.code == 'email-already-in-use') message = "Этот email уже занят";
+      if (e.code == 'weak-password') message = "Пароль слишком простой";
+      if (e.code == 'invalid-email') message = "Неверный формат почты";
+      _showError(message);
+    } catch (e) {
+      _showError("Ошибка соединения: $e");
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
+  void _showError(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), backgroundColor: Colors.redAccent),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xfffaf5ff),
+      body: Stack(
+        children: [
+          // Твой дизайн: Круги
+          _circle(
+            top: -100,
+            right: -50,
+            size: 250,
+            color: const Color(0xfff3e8ff),
+          ),
+          _circle(
+            bottom: -80,
+            left: -60,
+            size: 200,
+            color: const Color(0xfffdf4ff),
+          ),
+
+          SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 20),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(
+                      Icons.arrow_back_ios,
+                      color: Color(0xff8B5CF6),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Создать аккаунт',
+                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+                  ),
+                  const Text(
+                    'Присоединяйтесь к V-Try прямо сейчас',
+                    style: TextStyle(color: Colors.grey, fontSize: 16),
+                  ),
+                  const SizedBox(height: 40),
+
+                  // Имя
+                  _inputField(
+                    controller: nameController,
+                    label: 'Ваше имя',
+                    icon: Icons.person_outline,
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Email
+                  _inputField(
+                    controller: emailController,
+                    label: 'Email',
+                    icon: Icons.email_outlined,
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Пароль
+                  _inputField(
+                    controller: passwordController,
+                    label: 'Пароль',
+                    icon: Icons.lock_outline,
+                    isPassword: true,
+                  ),
+
+                  const SizedBox(height: 40),
+
+                  // Кнопка Регистрации
+                  SizedBox(
+                    width: double.infinity,
+                    height: 56,
+                    child: ElevatedButton(
+                      onPressed: isLoading ? null : _signUp,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xff8B5CF6),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        elevation: 0,
+                      ),
+                      child: isLoading
+                          ? const CircularProgressIndicator(color: Colors.white)
+                          : const Text(
+                              'Зарегистрироваться',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _circle({
+    double? top,
+    double? right,
+    double? bottom,
+    double? left,
+    required double size,
+    required Color color,
+  }) {
+    return Positioned(
+      top: top,
+      right: right,
+      bottom: bottom,
+      left: left,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+      ),
+    );
+  }
+
+  Widget _inputField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    bool isPassword = false,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: TextField(
+        controller: controller,
+        obscureText: isPassword ? !showPassword : false,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Icon(icon, color: const Color(0xff8B5CF6)),
+          suffixIcon: isPassword
+              ? IconButton(
+                  icon: Icon(
+                    showPassword ? Icons.visibility_off : Icons.visibility,
+                  ),
+                  onPressed: () => setState(() => showPassword = !showPassword),
+                )
+              : null,
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(
+            vertical: 18,
+            horizontal: 16,
+          ),
+        ),
+      ),
+    );
+  }
+}
+-e \n
+--- FILE: lib/screens/body_setup_screen.dart ---
+import 'package:flutter/material.dart';
+
+class BodySetupScreen extends StatefulWidget {
+  const BodySetupScreen({super.key});
+
+  @override
+  State<BodySetupScreen> createState() => _BodySetupScreenState();
+}
+
+class _BodySetupScreenState extends State<BodySetupScreen> {
+  double _height = 170;
+  double _weight = 70;
+  String _gender = "male"; // male или female
+  String _bodyType = "regular"; // slim, regular, athletic
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xfff3e8ff), Colors.white],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              _buildHeader(),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    children: [
+                      _buildTopTitle(),
+                      _buildGenderSelection(),
+                      _buildParamsSelection(),
+                      _buildBodyTypeSelection(),
+                      _buildPreview(),
+                      const SizedBox(height: 20),
+                    ],
+                  ),
+                ),
+              ),
+              _buildBottomButton(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Шапка с прогрессом
+  Widget _buildHeader() {
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back, color: Colors.black54),
+              ),
+              Expanded(
+                child: Row(
+                  children: [
+                    _progressSegment(active: true),
+                    const SizedBox(width: 8),
+                    _progressSegment(active: true),
+                    const SizedBox(width: 8),
+                    _progressSegment(active: false),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            "Шаг 2 из 3",
+            style: TextStyle(color: Colors.grey, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _progressSegment({required bool active}) {
+    return Expanded(
+      child: Container(
+        height: 6,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          gradient: active
+              ? const LinearGradient(
+                  colors: [Color(0xffC084FC), Color(0xffA78BFA)],
+                )
+              : null,
+          color: active ? null : Colors.grey[200],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopTitle() {
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.purple[50],
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: const Icon(
+            Icons.straighten,
+            color: Color(0xff8B5CF6),
+            size: 32,
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          "Параметры тела",
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          "Укажите ваши параметры для точной примерки",
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.grey, fontSize: 14),
+        ),
+        const SizedBox(height: 32),
+      ],
+    );
+  }
+
+  // Выбор пола
+  Widget _buildGenderSelection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          "Пол",
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _genderBtn("Мужской", "male"),
+            const SizedBox(width: 12),
+            _genderBtn("Женский", "female"),
+          ],
+        ),
+        const SizedBox(height: 32),
+      ],
+    );
+  }
+
+  Widget _genderBtn(String label, String value) {
+    bool isSel = _gender == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _gender = value),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          decoration: BoxDecoration(
+            gradient: isSel
+                ? const LinearGradient(
+                    colors: [Color(0xffC084FC), Color(0xffA78BFA)],
+                  )
+                : null,
+            color: isSel ? null : Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: isSel ? null : Border.all(color: Colors.grey[200]!),
+            boxShadow: isSel
+                ? [
+                    BoxShadow(
+                      color: Colors.purple.withValues(alpha: 0.3),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : [],
+          ),
+          child: Center(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: isSel ? Colors.white : Colors.black87,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Рост и Вес (Слайдеры)
+  Widget _buildParamsSelection() {
+    return Row(
+      children: [
+        _paramSlider(
+          "Рост (см)",
+          _height,
+          140,
+          210,
+          (v) => setState(() => _height = v),
+        ),
+        const SizedBox(width: 16),
+        _paramSlider(
+          "Вес (кг)",
+          _weight,
+          40,
+          150,
+          (v) => setState(() => _weight = v),
+        ),
+      ],
+    );
+  }
+
+  Widget _paramSlider(
+    String title,
+    double val,
+    double min,
+    double max,
+    Function(double) onChanged,
+  ) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.grey[200]!),
+            ),
+            child: Column(
+              children: [
+                Slider(
+                  value: val,
+                  min: min,
+                  max: max,
+                  activeColor: const Color(0xff8B5CF6),
+                  onChanged: onChanged,
+                ),
+                RichText(
+                  text: TextSpan(
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    children: [
+                      TextSpan(
+                        text: "${val.toInt()}",
+                        style: const TextStyle(color: Color(0xff8B5CF6)),
+                      ),
+                      TextSpan(
+                        text: title.contains("см") ? " см" : " кг",
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 32),
+        ],
+      ),
+    );
+  }
+
+  // Тип телосложения
+  Widget _buildBodyTypeSelection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          "Тип телосложения",
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _bodyTypeBtn("Худое", "▮", "slim"),
+            const SizedBox(width: 8),
+            _bodyTypeBtn("Обычное", "▮▮", "regular"),
+            const SizedBox(width: 8),
+            _bodyTypeBtn("Спорт", "▮▮▮", "athletic"),
+          ],
+        ),
+        const SizedBox(height: 32),
+      ],
+    );
+  }
+
+  Widget _bodyTypeBtn(String label, String icon, String value) {
+    bool isSel = _bodyType == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _bodyType = value),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          decoration: BoxDecoration(
+            gradient: isSel
+                ? const LinearGradient(
+                    colors: [Color(0xffC084FC), Color(0xffA78BFA)],
+                  )
+                : null,
+            color: isSel ? null : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: isSel ? null : Border.all(color: Colors.grey[200]!),
+          ),
+          child: Column(
+            children: [
+              Text(
+                icon,
+                style: TextStyle(
+                  fontSize: 20,
+                  color: isSel ? Colors.white : Colors.grey,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: isSel ? Colors.white : Colors.black87,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Предпросмотр
+  Widget _buildPreview() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.purple[50]!.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Column(
+        children: [
+          const Icon(Icons.person, size: 80, color: Color(0xffC084FC)),
+          const SizedBox(height: 12),
+          Text(
+            "${_gender == "male" ? "Мужчина" : "Женщина"}, ${_height.toInt()} см, ${_weight.toInt()} кг",
+            style: const TextStyle(
+              color: Colors.grey,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Кнопка внизу
+  Widget _buildBottomButton() {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Container(
+        width: double.infinity,
+        height: 60,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(30),
+          gradient: const LinearGradient(
+            colors: [Color(0xffC084FC), Color(0xffA78BFA)],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.purple.withValues(alpha: 0.3),
+              blurRadius: 10,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: ElevatedButton(
+          onPressed: () => Navigator.pushReplacementNamed(context, '/home'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(30),
+            ),
+          ),
+          child: const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                "Создать аватара",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              SizedBox(width: 8),
+              Icon(Icons.arrow_forward, color: Colors.white),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+-e \n
+--- FILE: lib/screens/login_screen.dart ---
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:developer' as dev;
+
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  bool showPassword = false;
+  bool isLoading = false;
+  final TextEditingController emailController = TextEditingController();
+  final TextEditingController passwordController = TextEditingController();
+
+  // Основная функция входа
+  Future<void> _signIn() async {
+    FocusScope.of(context).unfocus(); // Прячем клавиатуру
+    
+    if (emailController.text.isEmpty || passwordController.text.isEmpty) {
+      _showError("Заполните все поля");
+      return;
+    }
+
+    setState(() => isLoading = true);
+
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: emailController.text.trim(),
+        password: passwordController.text.trim(),
+      );
+
+      if (mounted) {
+        dev.log('Успешный вход!', name: 'auth');
+        // Переходим на /home, где нас ждут 4 стабильные кнопки
+        Navigator.pushReplacementNamed(context, '/home');
+      }
+    } on FirebaseAuthException catch (e) {
+      String message = "Ошибка входа";
+      // Обработка разных кодов ошибок Firebase
+      if (e.code == 'user-not-found' || e.code == 'invalid-email' || e.code == 'invalid-credential') {
+        message = "Неверный email или пароль";
+      } else if (e.code == 'wrong-password') {
+        message = "Неверный пароль";
+      }
+      _showError(message);
+    } catch (e) {
+      _showError("Что-то пошло не так: $e");
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
+  void _showError(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg), 
+        backgroundColor: Colors.redAccent,
+        behavior: SnackBarBehavior.floating, // Красивое всплывающее уведомление
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xfffaf5ff),
+      body: Stack(
+        children: [
+          // Декоративные круги (твой дизайн)
+          _circle(top: -100, right: -50, size: 250, color: const Color(0xfff3e8ff)),
+          _circle(bottom: -80, left: -60, size: 200, color: const Color(0xfffdf4ff)),
+
+          SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 60),
+                  // Иконка в коробке
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.05),
+                          blurRadius: 10,
+                        ),
+                      ],
+                    ),
+                    child: const Icon(Icons.auto_awesome, color: Color(0xff8B5CF6), size: 32),
+                  ),
+                  const SizedBox(height: 32),
+                  const Text('С возвращением!', style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+                  const Text('Войдите, чтобы продолжить', style: TextStyle(color: Colors.grey, fontSize: 16)),
+                  const SizedBox(height: 48),
+
+                  // Поле Email
+                  _inputField(
+                    controller: emailController, 
+                    label: 'Email', 
+                    icon: Icons.email_outlined,
+                    keyboardType: TextInputType.emailAddress,
+                  ),
+                  const SizedBox(height: 20),
+                  
+                  // Поле Пароль
+                  _inputField(
+                    controller: passwordController, 
+                    label: 'Пароль', 
+                    icon: Icons.lock_outline, 
+                    isPassword: true
+                  ),
+
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () {
+                        // Здесь можно добавить логику сброса пароля
+                      },
+                      child: const Text('Забыли пароль?', style: TextStyle(color: Color(0xff8B5CF6))),
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+
+                  // Кнопка входа
+                  SizedBox(
+                    width: double.infinity,
+                    height: 56,
+                    child: ElevatedButton(
+                      onPressed: isLoading ? null : _signIn,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xff8B5CF6),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                        elevation: 0,
+                      ),
+                      child: isLoading
+                          ? const SizedBox(
+                              width: 24, 
+                              height: 24, 
+                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)
+                            )
+                          : const Text('Войти', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+
+                  const SizedBox(height: 24),
+                  Center(
+                    child: TextButton(
+                      onPressed: () => Navigator.pushNamed(context, '/register'),
+                      child: const Text(
+                        'Нет аккаунта? Зарегистрируйтесь',
+                        style: TextStyle(color: Color(0xff8B5CF6), fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Виджет для кругов
+  Widget _circle({double? top, double? right, double? bottom, double? left, required double size, required Color color}) {
+    return Positioned(
+      top: top, right: right, bottom: bottom, left: left,
+      child: Container(
+        width: size, height: size,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+      ),
+    );
+  }
+
+  // Виджет для полей ввода
+  Widget _inputField({
+    required TextEditingController controller, 
+    required String label, 
+    required IconData icon, 
+    bool isPassword = false,
+    TextInputType keyboardType = TextInputType.text,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: TextField(
+        controller: controller,
+        obscureText: isPassword ? !showPassword : false,
+        keyboardType: keyboardType,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Icon(icon, color: const Color(0xff8B5CF6)),
+          suffixIcon: isPassword
+              ? IconButton(
+                  icon: Icon(showPassword ? Icons.visibility_off : Icons.visibility),
+                  onPressed: () => setState(() => showPassword = !showPassword),
+                )
+              : null,
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
+        ),
+      ),
+    );
+  }
+}
+-e \n
+--- FILE: lib/screens/catalog_screen.dart ---
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+class CatalogScreen extends StatefulWidget {
+  const CatalogScreen({super.key});
+
+  @override
+  State<CatalogScreen> createState() => _CatalogScreenState();
+}
+
+class _CatalogScreenState extends State<CatalogScreen> {
+  int _selectedCategory = 0;
+  final user = FirebaseAuth.instance.currentUser;
+
+  final List<String> categories = ['Все', 'Верх', 'Низ', 'Обувь'];
+
+  final List<Map<String, dynamic>> products = [
+    {
+      'id': '1',
+      'name': 'Футболка Classic',
+      'brand': 'Nike',
+      'price': '2 990 ₸',
+      'category': 'Верх',
+      'image': 'assets/images/fut.png',
+    },
+    {
+      'id': '2',
+      'name': 'Худи Essentials',
+      'brand': 'Adidas',
+      'price': '5 990 ₸',
+      'category': 'Верх',
+      'image': 'assets/images/hudi.png',
+    },
+    {
+      'id': '3',
+      'name': 'Джинсы Slim Fit',
+      'brand': "Levi's",
+      'price': '6 990 ₸',
+      'category': 'Низ',
+      'image': 'assets/images/jeans.png',
+    },
+    {
+      'id': '4',
+      'name': 'Кроссовки Air Max',
+      'brand': 'Nike',
+      'price': '12 990 ₸',
+      'category': 'Обувь',
+      'image': 'assets/images/levis.png',
+    },
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xfffaf5ff),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildHeader(),
+            Expanded(
+              child: GridView.builder(
+                padding: const EdgeInsets.all(15),
+                itemCount: products
+                    .where(
+                      (p) =>
+                          _selectedCategory == 0 ||
+                          p['category'] == categories[_selectedCategory],
+                    )
+                    .length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 15,
+                  mainAxisSpacing: 15,
+                  childAspectRatio: 0.7,
+                ),
+                itemBuilder: (context, i) {
+                  final filtered = products
+                      .where(
+                        (p) =>
+                            _selectedCategory == 0 ||
+                            p['category'] == categories[_selectedCategory],
+                      )
+                      .toList();
+                  return _productCard(filtered[i]);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Каталог VTry',
+            style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 15),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: List.generate(categories.length, (index) {
+                bool isSelected = _selectedCategory == index;
+                return GestureDetector(
+                  onTap: () => setState(() => _selectedCategory = index),
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? const Color(0xff8B5CF6)
+                          : Colors.grey[100],
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: Text(
+                      categories[index],
+                      style: TextStyle(
+                        color: isSelected ? Colors.white : Colors.black54,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _productCard(Map<String, dynamic> product) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(20),
+                  ),
+                  child: Image.asset(
+                    product['image'],
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const Center(child: Icon(Icons.image_not_supported)),
+                  ),
+                ),
+                Positioned(top: 8, right: 8, child: _favButton(product)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  product['name'],
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  product['price'],
+                  style: const TextStyle(
+                    color: Color(0xff8B5CF6),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _favButton(Map<String, dynamic> product) {
+    if (user == null) return const SizedBox();
+    final docRef = FirebaseFirestore.instance
+        .collection('users')
+        .doc(user!.uid)
+        .collection('favorites')
+        .doc(product['id']);
+
+    return StreamBuilder<DocumentSnapshot>(
+      stream: docRef.snapshots(),
+      builder: (context, snapshot) {
+        bool isFav = snapshot.hasData && snapshot.data!.exists;
+        return GestureDetector(
+          onTap: () async {
+            if (isFav) {
+              await docRef.delete();
+            } else {
+              await docRef.set(product);
+            }
+          },
+          child: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.9),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              isFav ? Icons.favorite : Icons.favorite_border,
+              color: isFav ? Colors.red : Colors.grey,
+              size: 20,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+-e \n
+--- FILE: lib/screens/welcome_screen.dart ---
+import 'package:flutter/material.dart';
+import 'dart:math' as math;
+
+class WelcomeScreen extends StatelessWidget {
+  const WelcomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Center(
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 375),
+            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                // Заголовок
+                Padding(
+                  padding: const EdgeInsets.only(top: 32),
+                  child: Column(
+                    children: const [
+                      Text(
+                        'VTry',
+                        style: TextStyle(
+                          fontSize: 48,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'Примерь одежду до покупки',
+                        style: TextStyle(fontSize: 16, color: Colors.black87),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Центральная часть с моделью
+                Expanded(
+                  child: Center(
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Фиолетовая обводка
+                        SizedBox(
+                          width: 280,
+                          height: 350,
+                          child: CustomPaint(painter: _GradientBorderPainter()),
+                        ),
+
+                        // Изображение модели
+                        // Изображение модели
+                        Image.asset(
+                          'assets/images/welcome.png',
+                          height: 400,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
+
+                        // Декоративные элементы
+                        Positioned(
+                          top: 32,
+                          left: 16,
+                          child: Transform.rotate(
+                            angle: -12 * math.pi / 180,
+                            child: Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: Colors.grey[800],
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 48,
+                          right: 32,
+                          child: Container(
+                            width: 16,
+                            height: 16,
+                            decoration: const BoxDecoration(
+                              color: Color(0xffC084FC),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: 64,
+                          left: 48,
+                          child: Container(
+                            width: 12,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: Colors.grey[800],
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: 48,
+                          right: 16,
+                          child: Container(
+                            width: 20,
+                            height: 20,
+                            decoration: const BoxDecoration(
+                              color: Color(0xffFACC15),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Текст под изображением
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 16),
+                  child: Text(
+                    'Создай своего цифрового двойника и смотри\nкак вещи сидят на тебе',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Colors.grey,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+
+                // Кнопки
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    children: [
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.pushNamed(context, '/login');
+                        },
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xffC084FC), Color(0xffA78BFA)],
+                            ),
+                            borderRadius: BorderRadius.circular(50),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black26,
+                                blurRadius: 8,
+                                offset: Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: const Center(
+                            child: Text(
+                              'создать аватара',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.pushNamed(context, '/login');
+                        },
+                        child: const Text(
+                          'Уже есть акаунт',
+                          style: TextStyle(
+                            color: Colors.black87,
+                            fontSize: 14,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Фиолетовая градиентная рамка
+class _GradientBorderPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..shader = const LinearGradient(
+        colors: [Color(0xffA78BFA), Color(0xffC084FC), Color(0xffA78BFA)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8;
+
+    final path = Path()
+      ..moveTo(size.width / 2, 20)
+      ..cubicTo(
+        size.width * 0.7,
+        20,
+        size.width * 0.9,
+        60,
+        size.width * 0.9,
+        140,
+      )
+      ..cubicTo(size.width, 220, size.width * 0.8, 310, size.width / 2, 330)
+      ..cubicTo(
+        size.width * 0.2,
+        310,
+        size.width * 0.05,
+        220,
+        size.width * 0.1,
+        140,
+      )
+      ..cubicTo(size.width * 0.15, 60, size.width * 0.3, 20, size.width / 2, 20)
+      ..close();
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+-e \n
+--- FILE: lib/screens/home_screen.dart ---
+import 'package:flutter/material.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  bool isFavorite = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xfffaf5ff),
+      // УДАЛЕНО: bottomNavigationBar больше не нужен, он в main.dart
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 90),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // Верхняя панель
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: const [
+                        Text(
+                          'Мой аватар',
+                          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Сегодня, 15:30',
+                          style: TextStyle(fontSize: 12, color: Colors.grey),
+                        ),
+                      ],
+                    ),
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Color(0xffC084FC), Color(0xffA78BFA)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.person_outline, color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              // Карточка с аватаром
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black12, blurRadius: 12, offset: Offset(0, 6)),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    Stack(
+                      children: [
+                        // Фон
+                        Container(
+                          height: 400,
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [Color(0xfff3e8ff), Color(0xfffdf4ff), Color(0xfffff1f2)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.only(
+                              topLeft: Radius.circular(24),
+                              topRight: Radius.circular(24),
+                            ),
+                          ),
+                        ),
+                        // Фото модели
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(24),
+                          child: Image.asset(
+                            'assets/images/model.png',
+                            height: 400,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        // Кнопки справа
+                        Positioned(
+                          top: 10,
+                          right: 10,
+                          child: Column(
+                            children: [
+                              _circleIcon(
+                                Icons.favorite,
+                                isFavorite ? Colors.red : Colors.grey.shade600,
+                                onTap: () => setState(() => isFavorite = !isFavorite),
+                              ),
+                              const SizedBox(height: 10),
+                              _circleIcon(Icons.refresh, Colors.grey),
+                              const SizedBox(height: 10),
+                              _circleIcon(Icons.share, Colors.grey),
+                            ],
+                          ),
+                        ),
+                        // Нижний бейдж
+                        Positioned(
+                          bottom: 10,
+                          left: 0,
+                          right: 0,
+                          child: Center(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.9),
+                                borderRadius: BorderRadius.circular(30),
+                                boxShadow: const [
+                                  BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2)),
+                                ],
+                              ),
+                              child: const Text(
+                                'Футболка Classic White',
+                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    // Подписи и кнопки
+                    Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: const [
+                                  Text('Текущий образ', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                                  SizedBox(height: 4),
+                                  Text('Casual Look', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                                ],
+                              ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: const [
+                                  Text('Размер', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                                  SizedBox(height: 4),
+                                  Text('M', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      colors: [Color(0xffC084FC), Color(0xffA78BFA)],
+                                    ),
+                                    borderRadius: BorderRadius.circular(50),
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: const [
+                                      Icon(Icons.auto_awesome, color: Colors.white, size: 18),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'Примерить другое',
+                                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  border: Border.all(color: const Color(0xffC084FC), width: 2),
+                                  borderRadius: BorderRadius.circular(50),
+                                ),
+                                child: const Icon(Icons.shopping_bag_outlined, color: Color(0xff8B5CF6)),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 24),
+
+              // Недавние примерки
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: const [
+                        Text('Недавние примерки', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                        Text('Все', style: TextStyle(color: Color(0xff8B5CF6), fontSize: 14, fontWeight: FontWeight.w500)),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _recentItem('assets/images/fut.png', 'Футболка Classic'),
+                          const SizedBox(width: 12),
+                          _recentItem('assets/images/hudibl.png', 'Худи Black'),
+                          const SizedBox(width: 12),
+                          _recentItem('assets/images/ruwhite.png', 'Рубашка White'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _recentItem(String path, String title) {
+    return Column(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Image.asset(path, width: 100, height: 120, fit: BoxFit.cover),
+        ),
+        const SizedBox(height: 8),
+        Text(title, style: const TextStyle(fontSize: 12)),
+      ],
+    );
+  }
+
+  Widget _circleIcon(IconData icon, Color color, {VoidCallback? onTap}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          boxShadow: const [
+            BoxShadow(color: Colors.black26, blurRadius: 4, offset: Offset(0, 2)),
+          ],
+        ),
+        child: Icon(icon, size: 20, color: color),
+      ),
+    );
+  }
+}
+-e \n
+--- FILE: lib/main.dart ---
+import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:my_app/screens/body_setup_screen.dart';
+import 'package:my_app/screens/welcome_screen.dart';
+import 'package:my_app/screens/login_screen.dart';
+import 'package:my_app/screens/registration_screen.dart';
+import 'package:my_app/screens/catalog_screen.dart';
+import 'package:my_app/screens/profile_screen.dart';
+import 'package:my_app/screens/favorites_screen.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp(
+    options: const FirebaseOptions(
+      apiKey: "AIzaSyB49ftN1EBV7RsEhGfJ1dz0DanPhktU1BY",
+      authDomain: "very-d6a11.firebaseapp.com",
+      databaseURL:
+          "https://very-d6a11-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "very-d6a11",
+      storageBucket: "very-d6a11.firebasestorage.app",
+      messagingSenderId: "127763969779",
+      appId: "1:127763969779:web:2ba0fe2bdc5a73425d6986",
+      measurementId: "G-C4YZJ0JB5R",
+    ),
+  );
+
+  runApp(const MyApp());
+}
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'V-Try App',
+      theme: ThemeData(
+        useMaterial3: true,
+        colorSchemeSeed: const Color(0xff8B5CF6),
+      ),
+      initialRoute: '/',
+      routes: {
+        '/': (context) => const WelcomeScreen(),
+        '/login': (context) => const LoginScreen(),
+        '/register': (context) => const RegistrationScreen(),
+        '/body-setup': (context) => BodySetupScreen(),
+        // После логина всегда отправляем сюда:
+        '/home': (context) => const MainNavigationScreen(),
+      },
+    );
+  }
+}
+
+// --- ГЛАВНЫЙ ЭКРАН С 4 КНОПКАМИ ---
+class MainNavigationScreen extends StatefulWidget {
+  const MainNavigationScreen({super.key});
+
+  @override
+  State<MainNavigationScreen> createState() => _MainNavigationScreenState();
+}
+
+class _MainNavigationScreenState extends State<MainNavigationScreen> {
+  int _currentIndex = 0;
+
+  // Твои 4 экрана в нужном порядке
+  final List<Widget> _screens = [
+    CatalogScreen(),
+    FavoriteScreen(),
+    ProfileScreen(),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      // IndexedStack сохраняет всё, что ты ввела или пролистала на экранах
+      body: IndexedStack(index: _currentIndex, children: _screens),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _currentIndex,
+        onTap: (index) {
+          setState(() {
+            _currentIndex = index;
+          });
+        },
+        selectedItemColor: const Color(0xff8B5CF6), // Фиолетовый активный
+        unselectedItemColor: Colors.grey, // Серый неактивный
+        type: BottomNavigationBarType.fixed, // Чтобы иконки не прыгали
+        backgroundColor: Colors.white,
+        showUnselectedLabels: true, // Показываем подписи всегда
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home_rounded),
+            label: 'Домой',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.grid_view_rounded),
+            label: 'Каталог',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.favorite_rounded),
+            label: 'Избранное',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.person_rounded),
+            label: 'Профиль',
+          ),
+        ],
+      ),
+    );
+  }
+}
+-e \n
+--- FILE: lib/main_screen.dart ---
+import 'package:flutter/material.dart';
+import 'package:my_app/screens/catalog_screen.dart';
+import 'package:my_app/screens/favorites_screen.dart';
+import 'package:my_app/screens/profile_screen.dart';
+
+class MainScreen extends StatefulWidget {
+  const MainScreen({super.key});
+
+  @override
+  State<MainScreen> createState() => _MainScreenState();
+}
+
+class _MainScreenState extends State<MainScreen> {
+  int _currentIndex = 0;
+
+  // Список экранов, между которыми переключаются кнопки
+  final List<Widget> _screens = [
+    const CatalogScreen(),   // Индекс 0
+    const FavoritesScreen(), // Индекс 1
+    const ProfileScreen(),   // Индекс 2
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      // Текущий экран выбирается из списка по индексу
+      body: IndexedStack(
+        index: _currentIndex,
+        children: _screens,
+      ),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _currentIndex,
+        onTap: (index) {
+          setState(() {
+            _currentIndex = index;
+          });
+        },
+        // Настройки стиля
+        selectedItemColor: const Color(0xff8B5CF6), // Твой фиолетовый
+        unselectedItemColor: Colors.grey,
+        type: BottomNavigationBarType.fixed, // Чтобы кнопки не прыгали
+        backgroundColor: Colors.white,
+        showSelectedLabels: true,
+        showUnselectedLabels: true,
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.grid_view_rounded),
+            label: 'Каталог',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.favorite_rounded),
+            label: 'Избранное',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.person_rounded),
+            label: 'Профиль',
+          ),
+        ],
+      ),
+    );
+  }
+}-e \n
+--- FILE: lib/widgets/bottom_nav_bar.dart ---
+import 'package:flutter/material.dart';
+
+class BottomNavBar extends StatelessWidget {
+  final int currentIndex;
+
+  const BottomNavBar({super.key, required this.currentIndex});
+
+  @override
+  Widget build(BuildContext context) {
+    return BottomNavigationBar(
+      currentIndex: currentIndex,
+      // Заменили AppColors на обычные цвета, чтобы убрать ошибку
+      selectedItemColor: const Color(0xff8B5CF6),
+      unselectedItemColor: Colors.grey,
+      onTap: (index) {
+        // Добавили скобки {}, чтобы не было предупреждений Linter
+        if (index == currentIndex) {
+          return;
+        }
+
+        if (index == 0) {
+          Navigator.pushReplacementNamed(context, '/home');
+        } else if (index == 1) {
+          Navigator.pushReplacementNamed(context, '/catalog');
+        } else if (index == 2) {
+          Navigator.pushReplacementNamed(context, '/profile');
+        }
+      },
+      items: const [
+        BottomNavigationBarItem(
+          icon: Icon(Icons.home_outlined),
+          label: 'Главная',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.grid_view_outlined),
+          label: 'Каталог',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.person_outline),
+          label: 'Профиль',
+        ),
+      ],
+    );
+  }
+}
+-e \n

@@ -16,11 +16,11 @@ class WelcomeScreen extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // Заголовок
-                Padding(
-                  padding: const EdgeInsets.only(top: 32),
+                // Блок заголовка (Header)
+                const Padding(
+                  padding: EdgeInsets.only(top: 32),
                   child: Column(
-                    children: const [
+                    children: [
                       Text(
                         'VTry',
                         style: TextStyle(
@@ -32,19 +32,22 @@ class WelcomeScreen extends StatelessWidget {
                       SizedBox(height: 8),
                       Text(
                         'Примерь одежду до покупки',
-                        style: TextStyle(fontSize: 16, color: Colors.black87),
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: Colors.black87,
+                        ),
                       ),
                     ],
                   ),
                 ),
 
-                // Центральная часть с моделью
+                // Центральная часть с моделью и декором
                 Expanded(
                   child: Center(
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
-                        // Фиолетовая обводка
+                        // Фиолетовая градиентная обводка
                         SizedBox(
                           width: 280,
                           height: 350,
@@ -52,72 +55,23 @@ class WelcomeScreen extends StatelessWidget {
                         ),
 
                         // Изображение модели
-                        // Изображение модели
                         Image.asset(
                           'assets/images/welcome.png',
                           height: 400,
                           width: double.infinity,
                           fit: BoxFit.cover,
+                          // Чтобы не было фриза при первой загрузке
+                          filterQuality: FilterQuality.medium,
                         ),
 
                         // Декоративные элементы
-                        Positioned(
-                          top: 32,
-                          left: 16,
-                          child: Transform.rotate(
-                            angle: -12 * math.pi / 180,
-                            child: Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: Colors.grey[800],
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          top: 48,
-                          right: 32,
-                          child: Container(
-                            width: 16,
-                            height: 16,
-                            decoration: const BoxDecoration(
-                              color: Color(0xffC084FC),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 64,
-                          left: 48,
-                          child: Container(
-                            width: 12,
-                            height: 12,
-                            decoration: BoxDecoration(
-                              color: Colors.grey[800],
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 48,
-                          right: 16,
-                          child: Container(
-                            width: 20,
-                            height: 20,
-                            decoration: const BoxDecoration(
-                              color: Color(0xffFACC15),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
+                        _buildDecorations(),
                       ],
                     ),
                   ),
                 ),
 
-                // Текст под изображением
+                // Описание под изображением
                 const Padding(
                   padding: EdgeInsets.only(bottom: 16),
                   child: Text(
@@ -131,50 +85,17 @@ class WelcomeScreen extends StatelessWidget {
                   ),
                 ),
 
-                // Кнопки
+                // Блок кнопок
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
                   child: Column(
                     children: [
-                      GestureDetector(
-                        onTap: () {
-                          Navigator.pushNamed(context, '/login');
-                        },
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xffC084FC), Color(0xffA78BFA)],
-                            ),
-                            borderRadius: BorderRadius.circular(50),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Colors.black26,
-                                blurRadius: 8,
-                                offset: Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: const Center(
-                            child: Text(
-                              'создать аватара',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      _buildPrimaryButton(context),
                       const SizedBox(height: 12),
                       GestureDetector(
-                        onTap: () {
-                          Navigator.pushNamed(context, '/login');
-                        },
+                        onTap: () => Navigator.pushNamed(context, '/login'),
                         child: const Text(
-                          'Уже есть акаунт',
+                          'Уже есть аккаунт',
                           style: TextStyle(
                             color: Colors.black87,
                             fontSize: 14,
@@ -192,9 +113,101 @@ class WelcomeScreen extends StatelessWidget {
       ),
     );
   }
+
+  // Вынес декорации в отдельный метод для чистоты кода
+  Widget _buildDecorations() {
+    return Stack(
+      children: [
+        Positioned(
+          top: 32,
+          left: 16,
+          child: Transform.rotate(
+            angle: -12 * math.pi / 180,
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: Colors.grey[800],
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 48,
+          right: 32,
+          child: Container(
+            width: 16,
+            height: 16,
+            decoration: const BoxDecoration(
+              color: Color(0xffC084FC),
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+        Positioned(
+          bottom: 64,
+          left: 48,
+          child: Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: Colors.grey[800],
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+        Positioned(
+          bottom: 48,
+          right: 16,
+          child: Container(
+            width: 20,
+            height: 20,
+            decoration: const BoxDecoration(
+              color: Color(0xffFACC15),
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPrimaryButton(BuildContext context) {
+    return GestureDetector(
+      onTap: () => Navigator.pushNamed(context, '/login'),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xffC084FC), Color(0xffA78BFA)],
+          ),
+          borderRadius: BorderRadius.circular(50),
+          boxShadow: [
+            BoxShadow(
+              color:
+                  Colors.black.withValues(alpha: 0.2), // Современный withValues
+              blurRadius: 8,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: const Center(
+          child: Text(
+            'Создать аватара',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-/// Фиолетовая градиентная рамка
 class _GradientBorderPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
@@ -205,27 +218,15 @@ class _GradientBorderPainter extends CustomPainter {
         end: Alignment.bottomRight,
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height))
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 8;
+      ..strokeWidth = 6; // Сделал чуть тоньше для элегантности
 
     final path = Path()
       ..moveTo(size.width / 2, 20)
       ..cubicTo(
-        size.width * 0.7,
-        20,
-        size.width * 0.9,
-        60,
-        size.width * 0.9,
-        140,
-      )
+          size.width * 0.7, 20, size.width * 0.9, 60, size.width * 0.9, 140)
       ..cubicTo(size.width, 220, size.width * 0.8, 310, size.width / 2, 330)
       ..cubicTo(
-        size.width * 0.2,
-        310,
-        size.width * 0.05,
-        220,
-        size.width * 0.1,
-        140,
-      )
+          size.width * 0.2, 310, size.width * 0.05, 220, size.width * 0.1, 140)
       ..cubicTo(size.width * 0.15, 60, size.width * 0.3, 20, size.width / 2, 20)
       ..close();
 

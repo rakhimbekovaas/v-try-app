@@ -1,31 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:my_app/screens/body_setup_screen.dart';
 import 'package:my_app/screens/welcome_screen.dart';
 import 'package:my_app/screens/login_screen.dart';
-import 'package:my_app/screens/home_screen.dart';
 import 'package:my_app/screens/registration_screen.dart';
 import 'package:my_app/screens/catalog_screen.dart';
 import 'package:my_app/screens/profile_screen.dart';
-import 'package:my_app/screens/favorites_screen.dart';
+import 'package:my_app/screens/home_screen.dart';
 
-void main() async {
+void main() {
+  // Убрали асинхронность и Firebase.initializeApp
   WidgetsFlutterBinding.ensureInitialized();
-
-  await Firebase.initializeApp(
-    options: const FirebaseOptions(
-      apiKey: "AIzaSyB49ftN1EBV7RsEhGfJ1dz0DanPhktU1BY",
-      authDomain: "very-d6a11.firebaseapp.com",
-      databaseURL:
-          "https://very-d6a11-default-rtdb.asia-southeast1.firebasedatabase.app",
-      projectId: "very-d6a11",
-      storageBucket: "very-d6a11.firebasestorage.app",
-      messagingSenderId: "127763969779",
-      appId: "1:127763969779:web:2ba0fe2bdc5a73425d6986",
-      measurementId: "G-C4YZJ0JB5R",
-    ),
-  );
-
   runApp(const MyApp());
 }
 
@@ -36,25 +19,67 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'V-Try App',
+      title: 'My App',
       theme: ThemeData(
         useMaterial3: true,
-        // Твой основной фиолетовый цвет
         colorSchemeSeed: const Color(0xff8B5CF6),
+        fontFamily: 'Montserrat', // Если используешь этот шрифт
       ),
-      // Устанавливаем Welcome как первый экран
       initialRoute: '/',
       routes: {
-        // Изменили '/welcome' на '/' для удобства навигации при выходе
         '/': (context) => const WelcomeScreen(),
         '/login': (context) => const LoginScreen(),
-        '/home': (context) => const HomeScreen(),
-        '/catalog': (context) => const CatalogScreen(),
-        '/profile': (context) => const ProfileScreen(),
         '/register': (context) => const RegistrationScreen(),
-        '/favorites': (context) => const FavoritesScreen(),
-        '/body-setup': (context) => BodySetupScreen(),
+        '/home': (context) => const MainNavigationScreen(),
       },
+    );
+  }
+}
+
+class MainNavigationScreen extends StatefulWidget {
+  const MainNavigationScreen({super.key});
+
+  @override
+  State<MainNavigationScreen> createState() => _MainNavigationScreenState();
+}
+
+class _MainNavigationScreenState extends State<MainNavigationScreen> {
+  int _currentIndex = 0;
+
+  // Твои 3 экрана: Домой, Каталог и Профиль
+  final List<Widget> _screens = [
+    const HomeScreen(),
+    const CatalogScreen(),
+    const ProfileScreen(),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: IndexedStack(index: _currentIndex, children: _screens),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _currentIndex,
+        onTap: (index) => setState(() => _currentIndex = index),
+        selectedItemColor: const Color(0xff8B5CF6),
+        unselectedItemColor: Colors.grey,
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: Colors.white,
+        elevation: 8, // Немного тени для красоты
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home_rounded),
+            label: 'Домой',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.grid_view_rounded),
+            label: 'Каталог',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.person_rounded),
+            label: 'Профиль',
+          ),
+        ],
+      ),
     );
   }
 }
