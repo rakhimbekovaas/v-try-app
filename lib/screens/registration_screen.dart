@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:my_app/helpers/error_handler.dart';
+import 'dart:developer' as dev;
+import 'dart:async';
 
 class RegistrationScreen extends StatefulWidget {
   const RegistrationScreen({super.key});
@@ -38,31 +40,59 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     setState(() => isLoading = true);
 
     try {
+      dev.log('Начало регистрации для: ${emailController.text.trim()}',
+          name: 'registration');
+
       // 2. Регистрация в Firebase Auth
+      dev.log('Создаю пользователя в Firebase Auth', name: 'registration');
       final userCredential =
           await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: emailController.text.trim(),
         password: passwordController.text.trim(),
       );
 
+      dev.log('Пользователь создан: ${userCredential.user?.uid}',
+          name: 'registration');
+
       // 3. Сохранение в Firestore (если Auth прошел успешно)
       if (userCredential.user != null) {
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(userCredential.user!.uid)
-            .set({
-          'uid': userCredential.user!.uid,
-          'name': nameController.text.trim(),
-          'email': emailController.text.trim(),
-          'createdAt': FieldValue.serverTimestamp(),
-        });
+        dev.log('Сохраняю данные в Firestore', name: 'registration');
+
+        try {
+          // Добавляем таймаут 5 секунд для Firestore операции
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(userCredential.user!.uid)
+              .set({
+            'uid': userCredential.user!.uid,
+            'name': nameController.text.trim(),
+            'email': emailController.text.trim(),
+            'createdAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true)).timeout(
+            const Duration(seconds: 5),
+            onTimeout: () {
+              dev.log('Таймаут при сохранении в Firestore',
+                  name: 'registration');
+              throw TimeoutException('Firestore timeout');
+            },
+          );
+
+          dev.log('Данные успешно сохранены в Firestore', name: 'registration');
+        } catch (firestoreError) {
+          dev.log('Ошибка при сохранении в Firestore: $firestoreError',
+              name: 'registration');
+          // Продолжаем даже если Firestore ошибся - пользователь уже в Auth
+        }
       }
 
       // Переход на главную
       if (mounted) {
+        dev.log('Переход на /home', name: 'registration');
         Navigator.pushReplacementNamed(context, '/home');
       }
     } catch (e) {
+      dev.log('Ошибка при регистрации: $e', name: 'registration');
+
       // Используем универсальный обработчик ошибок для всех платформ
       String humanMessage = ErrorHandler.getErrorMessage(e);
 

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:my_app/firebase_options.dart';
 import 'package:my_app/screens/welcome_screen.dart';
 import 'package:my_app/screens/login_screen.dart';
 import 'package:my_app/screens/registration_screen.dart';
@@ -7,8 +9,14 @@ import 'package:my_app/screens/profile_screen.dart';
 import 'package:my_app/screens/home_screen.dart';
 import 'dart:developer' as dev;
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Инициализируем Firebase
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
   runApp(const MyApp());
 }
 

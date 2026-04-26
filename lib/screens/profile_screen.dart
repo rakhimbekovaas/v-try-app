@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../helpers/favorites_manager.dart';
 import '../helpers/history_manager.dart';
 import 'favorites_screen.dart';
@@ -14,9 +15,12 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  // Заменяем FirebaseAuth на заглушку или локальные данные
   final String userName = "Пользователь";
-  final String userEmail = "example@mail.com";
+
+  String get _userEmail {
+    final email = FirebaseAuth.instance.currentUser?.email;
+    return (email == null || email.trim().isEmpty) ? '—' : email;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -87,7 +91,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
         ),
         Text(
-          userEmail,
+          _userEmail,
           style: TextStyle(
               color: Colors.white.withValues(alpha: 0.7), fontSize: 14),
         ),
