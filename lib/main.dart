@@ -5,9 +5,9 @@ import 'package:my_app/screens/registration_screen.dart';
 import 'package:my_app/screens/catalog_screen.dart';
 import 'package:my_app/screens/profile_screen.dart';
 import 'package:my_app/screens/home_screen.dart';
+import 'dart:developer' as dev;
 
 void main() {
-  // Убрали асинхронность и Firebase.initializeApp
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const MyApp());
 }
@@ -23,7 +23,7 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorSchemeSeed: const Color(0xff8B5CF6),
-        fontFamily: 'Montserrat', // Если используешь этот шрифт
+        fontFamily: 'Montserrat',
       ),
       initialRoute: '/',
       routes: {
@@ -46,7 +46,6 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
 
-  // Твои 3 экрана: Домой, Каталог и Профиль
   final List<Widget> _screens = [
     const HomeScreen(),
     const CatalogScreen(),
@@ -56,30 +55,48 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: _currentIndex, children: _screens),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
-        selectedItemColor: const Color(0xff8B5CF6),
-        unselectedItemColor: Colors.grey,
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: Colors.white,
-        elevation: 8, // Немного тени для красоты
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_rounded),
-            label: 'Домой',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.grid_view_rounded),
-            label: 'Каталог',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_rounded),
-            label: 'Профиль',
-          ),
-        ],
+      extendBody: false,
+      body: IndexedStack(
+        index: _currentIndex,
+        children: _screens,
+      ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.1),
+              blurRadius: 10,
+            ),
+          ],
+        ),
+        child: BottomNavigationBar(
+          currentIndex: _currentIndex,
+          onTap: (index) {
+            dev.log('Нажата кнопка: $index');
+            setState(() => _currentIndex = index);
+          },
+          selectedItemColor: const Color(0xff8B5CF6),
+          unselectedItemColor: Colors.grey,
+          type: BottomNavigationBarType.fixed,
+          backgroundColor: Colors.white,
+          elevation: 20,
+          items: const [
+            BottomNavigationBarItem(
+              icon: Icon(Icons.home_rounded),
+              label: 'Домой',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.grid_view_rounded),
+              label: 'Каталог',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.person_rounded),
+              label: 'Профиль',
+            ),
+          ],
+        ),
       ),
     );
   }
-}
+} // ВСЕ СКОБКИ ТЕПЕРЬ НА МЕСТЕ

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_database/firebase_database.dart';
-import 'dart:developer' as dev;
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:my_app/helpers/error_handler.dart';
 
 class RegistrationScreen extends StatefulWidget {
   const RegistrationScreen({super.key});
@@ -18,59 +18,71 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
 
-  // ФУНКЦИЯ РЕГИСТРАЦИИ
   Future<void> _signUp() async {
+    // Убираем фокус с клавиатуры
     FocusScope.of(context).unfocus();
 
-    if (nameController.text.isEmpty ||
-        emailController.text.isEmpty ||
-        passwordController.text.isEmpty) {
-      _showError("Заполните все поля");
+    // 1. Простая проверка полей
+    if (nameController.text.trim().isEmpty ||
+        emailController.text.trim().isEmpty ||
+        passwordController.text.trim().isEmpty) {
+      _showNotification("Заполните все поля", isError: true);
+      return;
+    }
+
+    if (passwordController.text.length < 6) {
+      _showNotification("Пароль должен быть от 6 символов", isError: true);
       return;
     }
 
     setState(() => isLoading = true);
 
     try {
-      // 1. Создание пользователя в Auth
-      UserCredential userCredential = await FirebaseAuth.instance
-          .createUserWithEmailAndPassword(
-            email: emailController.text.trim(),
-            password: passwordController.text.trim(),
-          );
-
-      // 2. Сохранение в Realtime Database (твоя база в Сингапуре)
-      DatabaseReference ref = FirebaseDatabase.instance.ref(
-        "users/${userCredential.user!.uid}",
+      // 2. Регистрация в Firebase Auth
+      final userCredential =
+          await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: emailController.text.trim(),
+        password: passwordController.text.trim(),
       );
 
-      await ref.set({
-        "uid": userCredential.user!.uid,
-        "name": nameController.text.trim(),
-        "email": emailController.text.trim(),
-        "createdAt": ServerValue.timestamp,
-      });
+      // 3. Сохранение в Firestore (если Auth прошел успешно)
+      if (userCredential.user != null) {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(userCredential.user!.uid)
+            .set({
+          'uid': userCredential.user!.uid,
+          'name': nameController.text.trim(),
+          'email': emailController.text.trim(),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
 
+      // Переход на главную
       if (mounted) {
-        dev.log('Регистрация успешна!', name: 'auth');
         Navigator.pushReplacementNamed(context, '/home');
       }
-    } on FirebaseAuthException catch (e) {
-      String message = "Ошибка регистрации";
-      if (e.code == 'email-already-in-use') message = "Этот email уже занят";
-      if (e.code == 'weak-password') message = "Пароль слишком простой";
-      if (e.code == 'invalid-email') message = "Неверный формат почты";
-      _showError(message);
     } catch (e) {
-      _showError("Ошибка соединения: $e");
+      // Используем универсальный обработчик ошибок для всех платформ
+      String humanMessage = ErrorHandler.getErrorMessage(e);
+
+      if (mounted) {
+        _showNotification(humanMessage, isError: true);
+      }
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
   }
 
-  void _showError(String msg) {
+  void _showNotification(String msg, {bool isError = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: Colors.redAccent),
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: isError ? Colors.redAccent : Colors.green,
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(20),
+        duration: const Duration(seconds: 4),
+      ),
     );
   }
 
@@ -80,19 +92,14 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       backgroundColor: const Color(0xfffaf5ff),
       body: Stack(
         children: [
-          // Твой дизайн: Круги
+          // Декор
           _circle(
-            top: -100,
-            right: -50,
-            size: 250,
-            color: const Color(0xfff3e8ff),
-          ),
+              top: -100, right: -50, size: 250, color: const Color(0xfff3e8ff)),
           _circle(
-            bottom: -80,
-            left: -60,
-            size: 200,
-            color: const Color(0xfffdf4ff),
-          ),
+              bottom: -80,
+              left: -60,
+              size: 200,
+              color: const Color(0xfffdf4ff)),
 
           SafeArea(
             child: SingleChildScrollView(
@@ -103,49 +110,32 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                   const SizedBox(height: 20),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(
-                      Icons.arrow_back_ios,
-                      color: Color(0xff8B5CF6),
-                    ),
+                    icon: const Icon(Icons.arrow_back_ios,
+                        color: Color(0xff8B5CF6)),
                   ),
                   const SizedBox(height: 20),
-                  const Text(
-                    'Создать аккаунт',
-                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
-                  ),
-                  const Text(
-                    'Присоединяйтесь к V-Try прямо сейчас',
-                    style: TextStyle(color: Colors.grey, fontSize: 16),
-                  ),
+                  const Text('Создать аккаунт',
+                      style:
+                          TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+                  const Text('Присоединяйтесь к V-Try прямо сейчас',
+                      style: TextStyle(color: Colors.grey, fontSize: 16)),
                   const SizedBox(height: 40),
-
-                  // Имя
                   _inputField(
-                    controller: nameController,
-                    label: 'Ваше имя',
-                    icon: Icons.person_outline,
-                  ),
+                      controller: nameController,
+                      label: 'Ваше имя',
+                      icon: Icons.person_outline),
                   const SizedBox(height: 20),
-
-                  // Email
                   _inputField(
-                    controller: emailController,
-                    label: 'Email',
-                    icon: Icons.email_outlined,
-                  ),
+                      controller: emailController,
+                      label: 'Email',
+                      icon: Icons.email_outlined),
                   const SizedBox(height: 20),
-
-                  // Пароль
                   _inputField(
-                    controller: passwordController,
-                    label: 'Пароль',
-                    icon: Icons.lock_outline,
-                    isPassword: true,
-                  ),
-
+                      controller: passwordController,
+                      label: 'Пароль',
+                      icon: Icons.lock_outline,
+                      isPassword: true),
                   const SizedBox(height: 40),
-
-                  // Кнопка Регистрации
                   SizedBox(
                     width: double.infinity,
                     height: 56,
@@ -155,19 +145,18 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                         backgroundColor: const Color(0xff8B5CF6),
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                        ),
+                            borderRadius: BorderRadius.circular(18)),
                         elevation: 0,
                       ),
                       child: isLoading
-                          ? const CircularProgressIndicator(color: Colors.white)
-                          : const Text(
-                              'Зарегистрироваться',
+                          ? const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                  color: Colors.white, strokeWidth: 2))
+                          : const Text('Зарегистрироваться',
                               style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                                  fontSize: 18, fontWeight: FontWeight.bold)),
                     ),
                   ),
                 ],
@@ -179,14 +168,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     );
   }
 
-  Widget _circle({
-    double? top,
-    double? right,
-    double? bottom,
-    double? left,
-    required double size,
-    required Color color,
-  }) {
+  Widget _circle(
+      {double? top,
+      double? right,
+      double? bottom,
+      double? left,
+      required double size,
+      required Color color}) {
     return Positioned(
       top: top,
       right: right,
@@ -200,22 +188,20 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     );
   }
 
-  Widget _inputField({
-    required TextEditingController controller,
-    required String label,
-    required IconData icon,
-    bool isPassword = false,
-  }) {
+  Widget _inputField(
+      {required TextEditingController controller,
+      required String label,
+      required IconData icon,
+      bool isPassword = false}) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
+              color: Colors.black.withOpacity(0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 4)),
         ],
       ),
       child: TextField(
@@ -227,16 +213,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           suffixIcon: isPassword
               ? IconButton(
                   icon: Icon(
-                    showPassword ? Icons.visibility_off : Icons.visibility,
-                  ),
+                      showPassword ? Icons.visibility_off : Icons.visibility),
                   onPressed: () => setState(() => showPassword = !showPassword),
                 )
               : null,
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(
-            vertical: 18,
-            horizontal: 16,
-          ),
+          contentPadding:
+              const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
         ),
       ),
     );
